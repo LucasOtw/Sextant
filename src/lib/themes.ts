@@ -73,7 +73,8 @@ export function themePageMeta(
   topic: string | undefined,
   topics: readonly { id: string; display_name: string }[] | null,
 ): { name: string; description: string; canonical: string } {
-  const base = { name: theme.name, description: themeMetaDescription(theme) };
+  // « articles scientifiques » dans le titre : ce que l'on tape dans un moteur pour trouver ces pages.
+  const base = { name: `${theme.name} : articles scientifiques`, description: themeMetaDescription(theme) };
   if (!topic) return { ...base, canonical: themeCanonical(theme.slug, page) };
   if (topics === null) return { ...base, canonical: themeCanonical(theme.slug, page, topic) };
   const topicName = topics.find((t) => shortId(t.id) === topic)?.display_name.trim();

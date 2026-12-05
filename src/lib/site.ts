@@ -36,6 +36,9 @@ export function missingLegalIdentity(env: Record<string, string | undefined>): s
 export const SITE = {
   name: "Sextant",
   url: "https://sextant.site",
+  /** Description du site pour les moteurs : balise de l'accueil (app/layout.tsx) et données structurées. */
+  description:
+    "Moteur de recherche gratuit d'articles scientifiques : articles évalués par les pairs, thèses et ouvrages universitaires, accès ouvert, articles similaires.",
   /** Personne physique qui édite le site et en est directeur de la publication. */
   publisherName: legalPublisherName(process.env.LEGAL_PUBLISHER_NAME),
   /** Adresse de contact affichée sur le site (mentions légales, demandes RGPD). */
