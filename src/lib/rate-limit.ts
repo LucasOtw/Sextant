@@ -32,15 +32,15 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
 }
 
 /**
- * IP du client d'après `x-forwarded-for`, ou « anon ». Par défaut le premier élément (en-tête réécrit par la
- * plateforme, comme sur Vercel). Derrière l'équilibreur de Google (App Hosting), l'en-tête envoyé par le client est
- * gardé et complété : seuls les derniers éléments sont fiables. TRUSTED_PROXY_HOPS = nombre d'éléments ajoutés après
- * l'IP du client (1 pour l'adresse de l'équilibreur) ; l'IP retenue est alors celle qui les précède.
+ * IP du client, ou « anon ». CLIENT_IP_HEADER nomme l'en-tête où la plateforme écrit elle-même l'IP du visiteur, en
+ * écrasant celle qu'un client y mettrait : `x-fah-client-ip` sur Firebase App Hosting (apphosting.yaml). Là,
+ * `x-forwarded-for` commence par ce que le client a envoyé et finit par des relais de Google dont le nombre n'est pas
+ * documenté : relevé le 05/12/2026, « <client>, <IP du site>, <relais> ». Sans CLIENT_IP_HEADER, premier élément de
+ * `x-forwarded-for` (en-tête réécrit par la plateforme, comme sur Vercel).
  */
 export function clientIp(source: Request | Headers): string {
   const headers = source instanceof Headers ? source : source.headers;
-  const entries = headers.get("x-forwarded-for")?.split(",").map((s) => s.trim()) ?? [];
-  const hops = Number(process.env.TRUSTED_PROXY_HOPS ?? 0);
-  if (Number.isInteger(hops) && hops > 0) return entries[entries.length - 1 - hops] || "anon";
-  return entries[0] || "anon";
+  const platformHeader = process.env.CLIENT_IP_HEADER;
+  if (platformHeader) return headers.get(platformHeader)?.trim() || "anon";
+  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
 }

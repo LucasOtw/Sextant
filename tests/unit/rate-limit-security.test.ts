@@ -88,12 +88,14 @@ describe("clientIp", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": " ,1.2.3.4" }))).toBe("anon");
   });
 
-  it("derrière l'équilibreur de Google (TRUSTED_PROXY_HOPS=1) : l'IP qui précède son adresse, pas celle du client", () => {
-    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
-    // Le client a envoyé son propre x-forwarded-for (falsifiable) ; l'équilibreur a ajouté l'IP vue puis la sienne.
-    expect(clientIp(new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.7, 34.120.0.1" }))).toBe("203.0.113.7");
-    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7, 34.120.0.1" }))).toBe("203.0.113.7");
-    expect(clientIp(new Headers({ "x-forwarded-for": "34.120.0.1" }))).toBe("anon");
+  it("App Hosting (CLIENT_IP_HEADER) : l'en-tête écrit par la plateforme, jamais x-forwarded-for que le client remplit", () => {
+    vi.stubEnv("CLIENT_IP_HEADER", "x-fah-client-ip");
+    // En-têtes relevés en production : le client a envoyé x-forwarded-for: 6.6.6.6, Google a ajouté l'IP vue, l'IP du
+    // site et un relais, et a réécrit x-fah-client-ip.
+    const relayed = { "x-fah-client-ip": " 203.0.113.7 ", "x-forwarded-for": "6.6.6.6,203.0.113.7,35.219.200.121,74.125.208.100" };
+    expect(clientIp(new Headers(relayed))).toBe("203.0.113.7");
+    expect(clientIp(new Request("https://s.test/", { headers: relayed }))).toBe("203.0.113.7");
+    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7" }))).toBe("anon");
   });
 });
 

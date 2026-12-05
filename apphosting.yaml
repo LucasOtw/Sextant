@@ -17,8 +17,8 @@ env:
   - variable: FIREBASE_ADMIN_ADC
     value: "1"
     availability: [BUILD, RUNTIME]
-  # Derrière l'équilibreur de Google, l'IP du visiteur précède celle de l'équilibreur dans x-forwarded-for
-  # (src/lib/rate-limit.ts).
-  - variable: TRUSTED_PROXY_HOPS
-    value: "1"
+  # IP du visiteur pour les limites de débit (src/lib/rate-limit.ts) : App Hosting l'écrit dans x-fah-client-ip et
+  # écrase la valeur qu'un client y mettrait ; x-forwarded-for, lui, commence par ce que le client a envoyé.
+  - variable: CLIENT_IP_HEADER
+    value: x-fah-client-ip
     availability: [RUNTIME]

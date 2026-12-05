@@ -27,6 +27,11 @@ describe("robots servis en rendu bloquant (QUAL-16)", () => {
     for (const ua of [UA.googlebot, UA.googlebotMobile, UA.inspection, UA.twitter]) expect(HTML_LIMITED_BOTS.test(ua), ua).toBe(true);
   });
 
+  it("« Google » seul (User-Agent posé par App Hosting sur toute requête) : rendu bloquant, sans attraper « Google » ailleurs", () => {
+    expect(HTML_LIMITED_BOTS.test("Google")).toBe(true);
+    for (const ua of ["Google Chrome", "Mozilla/5.0 (compatible; GoogleOther)"]) expect(HTML_LIMITED_BOTS.test(ua), ua).toBe(false);
+  });
+
   it("les navigateurs gardent le rendu en flux", () => {
     for (const ua of [UA.chrome, UA.safari]) expect(HTML_LIMITED_BOTS.test(ua), ua).toBe(false);
   });

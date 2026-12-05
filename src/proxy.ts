@@ -50,6 +50,7 @@ function nonceEnabled(): boolean {
 
 export function proxy(request: NextRequest) {
   // Robot refusé par robots.txt qui passe outre : 403 avant tout rendu, sans appel à OpenAlex (lib/crawlers.ts).
+  // Sans effet sur App Hosting, qui remplace le User-Agent par « Google » (même module).
   if (isBlockedCrawler(request.headers.get("user-agent"))) {
     return new NextResponse("Sextant n'est pas ouvert aux robots des IA ni des outils de référencement (voir /robots.txt).\n", {
       status: 403,
