@@ -1,0 +1,24 @@
+# Firebase App Hosting (projet sextant-ba71a, backend « sextant ») : chaque push sur `main` déploie la production.
+# Rien de secret ici, le dépôt est public. La configuration web de Firebase vient de l'application web associée au
+# backend (FIREBASE_WEBAPP_CONFIG, lue par next.config.ts) ; les secrets (OPENALEX_API_KEY, clé du fournisseur IA)
+# se règlent dans la console App Hosting (Paramètres → Environnement), stockés dans Secret Manager.
+runConfig:
+  # Zéro instance au repos (rien à payer sans visite) ; une au plus (80 requêtes simultanées), pour borner la
+  # facture si des robots s'emballent.
+  minInstances: 0
+  maxInstances: 1
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  # SDK Admin avec le compte de service du serveur, sans clé exportée (src/lib/firebase/admin.ts). Lu aussi au build :
+  # les pages prérendues proposent « Se connecter » d'après lui.
+  - variable: FIREBASE_ADMIN_ADC
+    value: "1"
+    availability: [BUILD, RUNTIME]
+  # Derrière l'équilibreur de Google, l'IP du visiteur précède celle de l'équilibreur dans x-forwarded-for
+  # (src/lib/rate-limit.ts).
+  - variable: TRUSTED_PROXY_HOPS
+    value: "1"
+    availability: [RUNTIME]

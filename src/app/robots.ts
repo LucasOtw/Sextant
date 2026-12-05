@@ -1,20 +1,32 @@
 import type { MetadataRoute } from "next";
+import { AI_TRAINING_TOKENS, BLOCKED_CRAWLERS } from "@/lib/crawlers";
 import { SITE } from "@/lib/site";
 
 /**
  * /robots.txt prérendu en statique (au lieu d'un 404 rendu à chaque passage de robot), avec l'adresse du plan du site
- * (QUAL-17). Exclus de l'exploration :
+ * (QUAL-17). Tout le site est fermé aux robots de lib/crawlers.ts (pourquoi : voir ce module). Pour les autres, exclus
+ * de l'exploration :
  * - /api/ : routes d'API, rien à indexer ;
  * - /search : espace de recherche infini (?q, ?topic, ?cites, ?author, pages…), chaque adresse coûte un rendu et un
  *   appel à OpenAlex. Pas de noindex sur la page en plus : un robot qui n'a pas le droit de la lire ne le verrait pas.
- *   Les articles restent atteignables par l'accueil, les thèmes, les articles similaires et le plan du site ;
+ *   Les articles restent atteignables par l'accueil, les thèmes et le plan du site ;
+ * - les pages suivantes des thèmes (?page=) et le lecteur PDF (/article/…/lire, déjà en noindex) : même raison ;
  * - /__/auth/ : pages d'aide de Firebase Auth relayées (cf. next.config.ts).
  * Les pages personnelles (/favoris, /citations, /compte) et les listes partagées (/liste/…) restent explorables mais
- * portent `noindex` : c'est ce qui les retire des résultats, y compris quand un lien y mène depuis un autre site.
+ * portent `noindex` : c'est ce qui les retire des résultats, y compris quand un lien y mène depuis un autre site. Le
+ * délai entre deux pages ne vaut que pour Bing et Yandex : Google règle seul son rythme.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/search", "/__/auth/"] },
+    rules: [
+      { userAgent: [...BLOCKED_CRAWLERS, ...AI_TRAINING_TOKENS], disallow: "/" },
+      {
+        userAgent: "*",
+        allow: "/",
+        disallow: ["/api/", "/search", "/theme/*page=", "/article/*/lire", "/__/auth/"],
+        crawlDelay: 5,
+      },
+    ],
     sitemap: `${SITE.url}/sitemap.xml`,
   };
 }

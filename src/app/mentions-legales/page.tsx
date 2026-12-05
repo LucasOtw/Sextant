@@ -16,7 +16,7 @@ export default function LegalNoticePage() {
   const mail = email ? <a href={`mailto:${email}`}>{email}</a> : <strong>[adresse de contact à compléter]</strong>;
 
   return (
-    <ProsePage title="Mentions légales" intro="Qui édite Sextant, qui l'héberge, et comment nous joindre." updated="26 septembre 2026">
+    <ProsePage title="Mentions légales" intro="Qui édite Sextant, qui l'héberge, et comment nous joindre." updated="5 décembre 2026">
       <h2>Éditeur du site</h2>
       <p>
         {SITE.name} est un site personnel, sans but lucratif, édité par{" "}

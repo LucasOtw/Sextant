@@ -126,10 +126,25 @@ describe("accueil", () => {
 });
 
 describe("robots.txt et sitemap.xml (QUAL-17)", () => {
-  it("robots.txt : recherche, API et pages d'aide Firebase exclues ; adresse du plan du site", () => {
+  it("robots.txt : recherche, API, pages suivantes, lecteur et pages d'aide Firebase exclues ; adresse du plan du site", () => {
     const r = robots();
     expect(r.sitemap).toBe(`${SITE.url}/sitemap.xml`);
-    expect(r.rules).toMatchObject({ userAgent: "*", allow: "/", disallow: ["/api/", "/search", "/__/auth/"] });
+    const rules = [r.rules].flat();
+    expect(rules).toContainEqual({
+      userAgent: "*",
+      allow: "/",
+      disallow: ["/api/", "/search", "/theme/*page=", "/article/*/lire", "/__/auth/"],
+      crawlDelay: 5,
+    });
+  });
+
+  it("robots.txt : site fermé aux robots des IA et des outils de référencement, ouvert aux moteurs de recherche", () => {
+    const closed = [robots().rules].flat().find((rule) => rule.disallow === "/");
+    const agents = [closed?.userAgent].flat();
+    for (const name of ["GPTBot", "ClaudeBot", "CCBot", "Bytespider", "meta-externalagent", "Google-Extended", "Applebot-Extended"]) {
+      expect(agents).toContain(name);
+    }
+    for (const name of ["Googlebot", "Bingbot", "Applebot", "*"]) expect(agents).not.toContain(name);
   });
 
   it("plan du site : accueil, thèmes, pages légales, articles donnés (dédoublonnés), adresses absolues", () => {

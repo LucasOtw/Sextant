@@ -31,8 +31,16 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
   return b.count <= limit;
 }
 
-/** IP du client telle que transmise par Vercel (premier élément de `x-forwarded-for`), ou « anon ». */
+/**
+ * IP du client d'après `x-forwarded-for`, ou « anon ». Par défaut le premier élément (en-tête réécrit par la
+ * plateforme, comme sur Vercel). Derrière l'équilibreur de Google (App Hosting), l'en-tête envoyé par le client est
+ * gardé et complété : seuls les derniers éléments sont fiables. TRUSTED_PROXY_HOPS = nombre d'éléments ajoutés après
+ * l'IP du client (1 pour l'adresse de l'équilibreur) ; l'IP retenue est alors celle qui les précède.
+ */
 export function clientIp(source: Request | Headers): string {
   const headers = source instanceof Headers ? source : source.headers;
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
+  const entries = headers.get("x-forwarded-for")?.split(",").map((s) => s.trim()) ?? [];
+  const hops = Number(process.env.TRUSTED_PROXY_HOPS ?? 0);
+  if (Number.isInteger(hops) && hops > 0) return entries[entries.length - 1 - hops] || "anon";
+  return entries[0] || "anon";
 }

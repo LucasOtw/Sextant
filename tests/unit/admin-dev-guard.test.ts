@@ -43,6 +43,22 @@ describe("isAdminConfigured : base de production refusée en développement", ()
     expect(isAdminConfigured()).toBe(true);
   });
 
+  it("identifiants du serveur (FIREBASE_ADMIN_ADC=1, App Hosting) : comptes actifs sans clé, y compris au build", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("FIREBASE_SERVICE_ACCOUNT", "");
+    vi.stubEnv("FIREBASE_ADMIN_ADC", "1");
+    const { isAdminConfigured } = await freshModule();
+    expect(isAdminConfigured()).toBe(true);
+  });
+
+  it("identifiants du serveur en développement : toujours soumis à ALLOW_PROD_DB", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("FIREBASE_SERVICE_ACCOUNT", "");
+    vi.stubEnv("FIREBASE_ADMIN_ADC", "1");
+    const { isAdminConfigured } = await freshModule();
+    expect(isAdminConfigured()).toBe(false);
+  });
+
   it("production et tests : inchangé", async () => {
     for (const env of ["production", "test"]) {
       vi.stubEnv("NODE_ENV", env);

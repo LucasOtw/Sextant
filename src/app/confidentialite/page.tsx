@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/confidentialite" },
 };
 
-const UPDATED = "26 septembre 2026";
+const UPDATED = "5 décembre 2026";
 
 export default function PrivacyPage() {
   const contact = SITE.contactEmail ? <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a> : <strong>[adresse de contact à compléter]</strong>;
@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         Pour calculer «&nbsp;Pour vous&nbsp;», votre navigateur envoie au serveur de Sextant, dans l'adresse de la requête, les identifiants
         publics des articles consultés, des suggestions écartées et de vos favoris si vous êtes connecté. Ils servent à la réponse et
         ne sont pas enregistrés par Sextant ; comme toute adresse demandée, ils peuvent figurer dans les journaux techniques de
-        l'hébergeur (voir Vercel ci-dessous). La réponse n'est gardée en cache que dans votre navigateur, cinq minutes. Vous pouvez tout
+        l'hébergeur (voir Google Firebase App Hosting ci-dessous). La réponse n'est gardée en cache que dans votre navigateur, cinq minutes. Vous pouvez tout
         effacer en vidant les données du site dans votre navigateur ; l'historique s'efface aussi depuis l'accueil.
       </p>
 
@@ -142,7 +142,7 @@ export default function PrivacyPage() {
       <h2>Services tiers et sous-traitants</h2>
       <ul>
         <li>
-          <strong>Vercel</strong> (États-Unis) héberge le site et exécute son serveur à Paris. Comme tout hébergeur, il conserve pour une durée limitée des
+          <strong>Google Firebase App Hosting</strong> (Google Ireland Limited) héberge le site et exécute son serveur aux Pays-Bas. Comme tout hébergeur, il conserve pour une durée limitée des
           journaux techniques (adresse IP, pages demandées, navigateur) à des fins de sécurité ; Sextant ne les exploite pas. Le serveur garde aussi,
           en mémoire seulement, jamais sur disque, un compteur par adresse IP ou par compte pour limiter les abus : tant que le serveur reçoit
           des requêtes, il est effacé au plus tard une minute après la fin de sa période de comptage (une heure au plus) ; sinon, il
@@ -171,7 +171,7 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Les transferts vers les États-Unis (Vercel, Google, OpenAlex) s'appuient sur les clauses contractuelles types de la Commission
+        Les transferts vers les États-Unis (Google, OpenAlex) s'appuient sur les clauses contractuelles types de la Commission
         européenne ou sur le cadre de protection des données UE–États-Unis, selon le prestataire.
       </p>
 

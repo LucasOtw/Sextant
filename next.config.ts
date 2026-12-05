@@ -12,6 +12,30 @@ if (process.env.VERCEL_ENV === "production") {
 }
 
 /**
+ * Configuration web de Firebase fournie au build par App Hosting (FIREBASE_WEBAPP_CONFIG, JSON de l'application web
+ * associée au backend) : elle remplit les trois variables publiques absentes, que Next inscrit ensuite dans le code
+ * comme toute variable NEXT_PUBLIC_*. La clé d'API web n'est donc pas recopiée dans le dépôt public, où les alertes de
+ * fuite de GitHub et de Google la prendraient pour un secret. Les valeurs déjà définies (.env.local) priment.
+ */
+function fillFirebasePublicEnv() {
+  let webapp: Record<string, unknown> = {};
+  try {
+    webapp = JSON.parse(process.env.FIREBASE_WEBAPP_CONFIG || "null") ?? {};
+  } catch {
+    console.warn("⚠ FIREBASE_WEBAPP_CONFIG illisible : configuration web de Firebase ignorée.");
+  }
+  for (const [name, field] of [
+    ["NEXT_PUBLIC_FIREBASE_API_KEY", "apiKey"],
+    ["NEXT_PUBLIC_FIREBASE_PROJECT_ID", "projectId"],
+    ["NEXT_PUBLIC_FIREBASE_APP_ID", "appId"],
+  ] as const) {
+    if (!process.env[name] && typeof webapp[field] === "string") process.env[name] = webapp[field];
+  }
+}
+
+fillFirebasePublicEnv();
+
+/**
  * En-têtes de sécurité fixes (SEC-03, étape 1), sur tout le site sauf les pages d'aide Firebase relayées
  * (/__/auth/*, cf. rewrites) qui gardent les leurs. La CSP à nonce, en Report-Only, est posée par src/proxy.ts ;
  * celle-ci, appliquée, ne porte que des directives sans risque de casse :

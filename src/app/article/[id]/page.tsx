@@ -77,10 +77,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Adresse canonique : identifiant OpenAlex tel qu'il le renvoie (« W » majuscule, notice fusionnée → la notice
   // restante), pour que /article/w123 et /article/W123 ne comptent pas comme deux pages. Aucun `openGraph` ici : il
   // remplacerait celui du layout (nom du site, image) ; og:title et og:description reprennent titre et description.
+  // Indexée, mais liens non suivis : de similaire en similaire, un robot parcourrait tout OpenAlex (cf. app/robots.ts).
   return {
     title: workTitle(work),
     description: articleMetaDescription(work, abstractFromInvertedIndex(work.abstract_inverted_index)),
     alternates: { canonical: `/article/${shortId(work.id)}` },
+    robots: { index: true, follow: false },
   };
 }
 
