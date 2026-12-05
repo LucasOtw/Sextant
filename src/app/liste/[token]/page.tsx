@@ -28,7 +28,8 @@ interface Props {
 /**
  * Une seule lecture par rendu (métadonnées et page partagent le résultat grâce à `cache`), et une limite par IP
  * avant tout accès à Firestore : une liste pleine coûte un millier de lectures (limite par instance).
- * 120 vues/min : une classe derrière le NAT d'un campus partage la même IP ; la borne globale est au pare-feu Vercel.
+ * 120 vues/min : une classe derrière le NAT d'un campus partage la même IP. Pas de borne globale au-delà : une seule
+ * instance (apphosting.yaml).
  */
 const load = cache(async (token: string): Promise<SharedList | "limited" | "unavailable" | null> => {
   if (!SHARE_TOKEN.test(token)) return null;

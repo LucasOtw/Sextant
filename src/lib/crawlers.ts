@@ -7,6 +7,9 @@
  * Refusés : collecteurs pour l'entraînement ou les moteurs des IA et robots des outils de référencement. Restent
  * admis : moteurs de recherche classiques, aperçus de liens (réseaux sociaux, messageries) et lectures demandées par
  * une personne depuis un assistant (ChatGPT-User, Claude-User, Perplexity-User).
+ *
+ * Sur Firebase App Hosting, le serveur reçoit « Google » pour tout User-Agent : le refus de src/proxy.ts n'y voit
+ * jamais ces robots, seul robots.txt les écarte (ceux qui le respectent).
  */
 export const BLOCKED_CRAWLERS = [
   "GPTBot",
