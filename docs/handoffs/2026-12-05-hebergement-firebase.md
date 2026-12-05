@@ -61,6 +61,12 @@ Conséquences, et ce que fait la PR de cette note :
    `robots.txt` (respecté par GPTBot, ClaudeBot, CCBot…), la balise `robots` des fiches article (`follow: false`) et
    une instance au plus.
 
+Vérifié en production le 05/12, sur un déploiement de la branche de cette PR :
+
+- Limites de débit : ce poste a épuisé le quota d'une liste partagée. Dans la même minute, Cloud Shell a été servi
+  normalement, et des `x-fah-client-ip` ou `x-forwarded-for` falsifiés n'ont rien débloqué.
+- Métadonnées : titre et balises de partage sont dans le `<head>` sur six fiches article jamais chargées.
+
 Autres points :
 
 - Cloud Run n'est pas joignable en direct (403) : tout passe par le CDN d'App Hosting.
