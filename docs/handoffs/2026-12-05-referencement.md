@@ -35,9 +35,9 @@
 - Fiche du dépôt GitHub : adresse https://sextant.site, description, sujets (openalex, search-engine…).
 - Google Search Console : propriété de domaine `sextant.site`, validée par un enregistrement TXT de la zone Cloud DNS
   `sextant-site` (à garder, comme celui d'App Hosting `fah-claim` à côté) ; plan du site lu le 05/12 (28 adresses).
-  Indexation à demander pour l'accueil, « À propos » et les thèmes une fois cette PR en ligne.
-- Bing Webmaster Tools : site importé depuis Search Console (Bing sert aussi DuckDuckGo, Qwant, Ecosia et la recherche
-  de ChatGPT).
+- Bing Webmaster Tools : site importé depuis Search Console le 05/12, plan du site envoyé. L'import donne à Bing un accès
+  en lecture à Search Console, qui lui sert à revérifier la propriété : le retirer ferait perdre le site dans Bing. Bing
+  sert aussi DuckDuckGo, Qwant, Ecosia et la recherche de ChatGPT.
 
 ## Notoriété (Lucas)
 
@@ -51,6 +51,8 @@ Pour « Sextant » seul, ce sont les liens vers le site et les recherches de la 
 
 ## Suivi
 
+- Le jour de la mise en ligne : demander l'indexation de l'accueil, d'« À propos » et des thèmes (Search Console →
+  Inspection de l'URL ; Bing → Envoyer des URL).
 - Trois jours après la mise en ligne : Search Console → Pages, l'accueil doit être indexé (sinon : inspection de
   l'adresse, demande d'indexation).
 - À une semaine, puis un mois : Search Console → Performances (requêtes de la marque, clics), pages indexées, signaux
