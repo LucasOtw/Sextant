@@ -46,10 +46,11 @@ export const SITE = {
    * attachée au code.
    */
   codeLicense: null as string | null,
+  /** Firebase App Hosting, le même prestataire que la base des comptes (cf. mentions légales). */
   host: {
-    name: "Vercel Inc.",
-    address: "440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis",
-    url: "https://vercel.com",
-    contact: "privacy@vercel.com",
+    name: "Google Ireland Limited (Firebase App Hosting)",
+    address: "Gordon House, Barrow Street, Dublin 4, Irlande",
+    url: "https://firebase.google.com",
+    contact: "+353 1 436 1000",
   },
 } as const;

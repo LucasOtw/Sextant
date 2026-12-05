@@ -87,6 +87,14 @@ describe("clientIp", () => {
     expect(clientIp(new Headers())).toBe("anon");
     expect(clientIp(new Headers({ "x-forwarded-for": " ,1.2.3.4" }))).toBe("anon");
   });
+
+  it("derrière l'équilibreur de Google (TRUSTED_PROXY_HOPS=1) : l'IP qui précède son adresse, pas celle du client", () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    // Le client a envoyé son propre x-forwarded-for (falsifiable) ; l'équilibreur a ajouté l'IP vue puis la sienne.
+    expect(clientIp(new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.7, 34.120.0.1" }))).toBe("203.0.113.7");
+    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7, 34.120.0.1" }))).toBe("203.0.113.7");
+    expect(clientIp(new Headers({ "x-forwarded-for": "34.120.0.1" }))).toBe("anon");
+  });
 });
 
 describe("rejectCrossSite (CSRF)", () => {

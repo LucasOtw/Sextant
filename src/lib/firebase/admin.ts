@@ -5,8 +5,11 @@ import type { Firestore } from "firebase-admin/firestore";
 import { logError } from "@/lib/log";
 
 /**
- * Firebase côté serveur (SDK Admin). Identifiants dans FIREBASE_SERVICE_ACCOUNT : le JSON de la clé
- * de compte de service, sur une seule ligne. Jamais exposé au client, jamais committé.
+ * Firebase côté serveur (SDK Admin). Identifiants, au choix :
+ * - FIREBASE_ADMIN_ADC=1 (Firebase App Hosting, cf. apphosting.yaml) : le compte de service du serveur, sans clé
+ *   exportée (identifiants par défaut de Google Cloud) ;
+ * - FIREBASE_SERVICE_ACCOUNT : le JSON de la clé de compte de service, sur une seule ligne. Jamais exposé au client,
+ *   jamais committé.
  *
  * Les modules firebase-admin sont importés à la demande : si leur chargement échoue dans un
  * environnement donné, l'erreur est attrapable et le reste du site continue de fonctionner sans comptes.
@@ -54,7 +57,12 @@ function readServiceAccount(): { ok: true; sa: ServiceAccount } | { ok: false; r
  */
 export function isAdminConfigured(): boolean {
   if (emulatorProjectId() !== null) return true;
-  return !devProdBlocked() && readServiceAccount().ok;
+  return !devProdBlocked() && (usesRuntimeCredentials() || readServiceAccount().ok);
+}
+
+/** Compte de service du serveur plutôt qu'une clé (App Hosting). Lu aussi au build : le layout prérendu en dépend (isAuthEnabled). */
+function usesRuntimeCredentials(): boolean {
+  return process.env.FIREBASE_ADMIN_ADC === "1";
 }
 
 let devWarned = false;
@@ -99,6 +107,12 @@ async function adminApp(): Promise<App> {
     return app;
   }
   if (devProdBlocked()) throw new Error("Base de production refusée en développement (ALLOW_PROD_DB=1 ou npm run dev:emu).");
+  if (usesRuntimeCredentials()) {
+    const { applicationDefault, getApps, initializeApp } = await import("firebase-admin/app");
+    const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+    app = getApps()[0] ?? initializeApp({ credential: applicationDefault(), projectId });
+    return app;
+  }
   const read = readServiceAccount();
   if (!read.ok) throw new Error(read.reason);
   const { sa } = read;

@@ -1,0 +1,59 @@
+/**
+ * Robots refusés. Une fiche article mène à ses articles similaires, et ainsi de suite dans les 250 millions de notices
+ * d'OpenAlex : un robot qui suit tous les liens ne s'arrête jamais, et chaque page lui coûte un rendu et un appel à
+ * OpenAlex. C'est ce qui a épuisé le quota de calcul gratuit de Vercel en octobre 2026 (plus d'un million de requêtes
+ * en un mois). Pure, sans import serveur : lue par src/proxy.ts et src/app/robots.ts.
+ *
+ * Refusés : collecteurs pour l'entraînement ou les moteurs des IA et robots des outils de référencement. Restent
+ * admis : moteurs de recherche classiques, aperçus de liens (réseaux sociaux, messageries) et lectures demandées par
+ * une personne depuis un assistant (ChatGPT-User, Claude-User, Perplexity-User).
+ */
+export const BLOCKED_CRAWLERS = [
+  "GPTBot",
+  "OAI-SearchBot",
+  "ClaudeBot",
+  "Claude-SearchBot",
+  "Claude-Web",
+  "anthropic-ai",
+  "CCBot",
+  "Bytespider",
+  "TikTokSpider",
+  "Amazonbot",
+  "meta-externalagent",
+  "FacebookBot",
+  "PerplexityBot",
+  "cohere-ai",
+  "cohere-training-data-crawler",
+  "AI2Bot",
+  "Diffbot",
+  "ImagesiftBot",
+  "Omgilibot",
+  "Timpibot",
+  "YouBot",
+  "PanguBot",
+  "PetalBot",
+  "AhrefsBot",
+  "SemrushBot",
+  "MJ12bot",
+  "DotBot",
+  "DataForSeoBot",
+  "BLEXBot",
+  "Barkrowler",
+  "SeekportBot",
+  "Scrapy",
+  "img2dataset",
+] as const;
+
+/**
+ * Jetons sans robot propre (ils ne paraissent jamais dans un User-Agent) : refus d'entraînement des IA de Google et
+ * d'Apple, honoré par leurs robots habituels, qui continuent d'indexer le site pour la recherche.
+ */
+export const AI_TRAINING_TOKENS = ["Google-Extended", "Applebot-Extended"] as const;
+
+// Noms faits de lettres, chiffres et tirets seulement : utilisables tels quels dans l'expression.
+const BLOCKED_RE = new RegExp(BLOCKED_CRAWLERS.join("|"), "i");
+
+/** Vrai si le User-Agent est celui d'un robot refusé (comparaison sans casse, n'importe où dans la chaîne). */
+export function isBlockedCrawler(userAgent: string | null | undefined): boolean {
+  return Boolean(userAgent && BLOCKED_RE.test(userAgent));
+}

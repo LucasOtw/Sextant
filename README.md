@@ -125,8 +125,8 @@ Détails : [Confidentialité](https://sextant.site/confidentialite) · [Conditio
 <br/>
 
 **Stack** : Next.js 16 (App Router, Server Components) · React 19 · TypeScript · Tailwind CSS 4 · [shadcn/ui](https://ui.shadcn.com) · icônes Lucide.
-**Données** : API OpenAlex (gratuite, sans clé, CC0). **IA** : API Mistral (offre gratuite), Groq / OpenRouter / Anthropic possibles.
-**Hébergement** : Vercel, relié au dépôt GitHub `LucasOtw/Sextant` — chaque push sur `main` déploie la production, chaque branche a son aperçu (protégé par Vercel Authentication ; la clé Firebase de production doit être réservée à l'environnement Production dans les réglages Vercel). Les fonctions serveur tournent à Paris (`cdg1`, fixé dans `vercel.json`), à côté de la base Firestore (`europe-west9`).
+**Données** : API OpenAlex (gratuite avec une clé, CC0). **IA** : API Mistral (offre gratuite), Groq / OpenRouter / Anthropic possibles.
+**Hébergement** : Firebase App Hosting (projet `sextant-ba71a`, backend `sextant`, forfait Blaze), relié au dépôt GitHub `LucasOtw/Sextant` — chaque push sur `main` déploie la production. Réglages du serveur dans `apphosting.yaml` (zéro instance au repos, une au plus) ; secrets (`OPENALEX_API_KEY`, clé IA) dans la console App Hosting, stockés dans Secret Manager ; le SDK Admin utilise le compte de service du serveur (`FIREBASE_ADMIN_ADC=1`), sans clé exportée. Les robots des IA et des outils de référencement sont refusés (`src/lib/crawlers.ts`, `robots.txt`).
 
 ### Démarrer
 
@@ -215,7 +215,7 @@ Les actions qui reviennent au propriétaire (Vercel, Firebase, GitHub) sont list
 
 - `main` : version en ligne, ne reçoit que des merges depuis `dev`.
 - `dev` : intégration ; les fonctionnalités arrivent par `feat/<nom>` et pull request vers `dev`.
-- `dev` et `main` protégées : PR obligatoire, statuts `ci`, `emulator` et `Vercel` requis (réglage du dépôt, GitHub → Settings → Rules → Rulesets).
+- Protection de `dev` et `main` à poser (réglage du dépôt, GitHub → Settings → Rules → Rulesets) : PR obligatoire, statuts `ci` et `emulator` requis.
 
 ### Firestore
 

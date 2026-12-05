@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, makeNonce, STATIC_PAGES } from "@/lib/csp";
+import { isBlockedCrawler } from "@/lib/crawlers";
 import { PRE_HYDRATION_SCRIPT_HASH } from "@/lib/pre-hydration";
 import { SESSION_COOKIE, SESSION_HINT_COOKIE, sessionHintFix, setSessionHint } from "@/lib/session-shared";
 import { THEMES } from "@/lib/themes";
@@ -48,6 +49,13 @@ function nonceEnabled(): boolean {
 }
 
 export function proxy(request: NextRequest) {
+  // Robot refusé par robots.txt qui passe outre : 403 avant tout rendu, sans appel à OpenAlex (lib/crawlers.ts).
+  if (isBlockedCrawler(request.headers.get("user-agent"))) {
+    return new NextResponse("Sextant n'est pas ouvert aux robots des IA ni des outils de référencement (voir /robots.txt).\n", {
+      status: 403,
+      headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" },
+    });
+  }
   // Page en cache, atteinte par la seconde entrée du `matcher` (session présente, indice absent) : l'indice seul est
   // posé, sans CSP ni nonce (la politique vient de next.config.ts), et la page reste servie depuis le cache.
   if ((STATIC_PAGES as readonly string[]).includes(request.nextUrl.pathname)) {
