@@ -33,8 +33,9 @@
 ## Hors du code
 
 - Fiche du dépôt GitHub : adresse https://sextant.site, description, sujets (openalex, search-engine…).
-- Google Search Console : propriété de domaine `sextant.site` (enregistrement TXT dans la zone Cloud DNS `sextant-site`),
-  plan du site envoyé, indexation demandée pour l'accueil, « À propos » et les thèmes une fois cette PR en ligne.
+- Google Search Console : propriété de domaine `sextant.site`, validée par un enregistrement TXT de la zone Cloud DNS
+  `sextant-site` (à garder, comme celui d'App Hosting `fah-claim` à côté) ; plan du site lu le 05/12 (28 adresses).
+  Indexation à demander pour l'accueil, « À propos » et les thèmes une fois cette PR en ligne.
 - Bing Webmaster Tools : site importé depuis Search Console (Bing sert aussi DuckDuckGo, Qwant, Ecosia et la recherche
   de ChatGPT).
 
