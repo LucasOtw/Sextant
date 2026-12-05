@@ -98,9 +98,11 @@ export default function PrivacyPage() {
       <h2>Assistants IA branchés à votre compte (MCP)</h2>
       <p>
         Depuis «&nbsp;Mon compte&nbsp;», vous pouvez créer des clés personnelles pour donner à un assistant IA de votre choix (Claude, ChatGPT…)
-        un accès en lecture seule à votre bibliothèque : favoris, listes, citations et notes. Sextant ne conserve que l'empreinte de chaque
-        clé (jamais la clé entière), ses dix premiers caractères pour que vous la reconnaissiez, son nom, ses dates de création et de
-        dernière utilisation, et la date de la connexion Google depuis laquelle elle a été créée (la clé est révoquée avec cette session),
+        un accès en lecture seule à votre bibliothèque : favoris, listes, citations et notes. Si vous l'y autorisez, clé par clé,
+        l'assistant peut aussi créer des listes et y ranger des articles, ou en ajouter à vos favoris ; il ne peut ni supprimer ni modifier
+        ce qui existe. Sextant ne conserve que l'empreinte de chaque clé (jamais la clé entière), ses dix premiers caractères pour que vous
+        la reconnaissiez, son nom, ses dates de création et de dernière utilisation, si elle peut faire des ajouts, et la date de la
+        connexion Google depuis laquelle elle a été créée (la clé est révoquée avec cette session),
         ainsi que, dans votre profil, la date du dernier usage d'une de vos clés, qui reste connue après la révocation de la clé. Ce que vous consultez ainsi est
         transmis à l'assistant que vous avez branché et relève alors de sa propre politique de confidentialité. Une clé se révoque à tout
         moment ; toutes sont supprimées avec le compte.

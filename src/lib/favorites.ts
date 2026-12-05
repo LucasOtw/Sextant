@@ -5,7 +5,7 @@ import { scanPages } from "@/lib/firebase/scan";
 import { insertAt, MAX_FAVORITES, sameSnapshot, sanitizeSnapshot, snapshotForStorage, snapshotFromData, snapshotFromWork, type Favorite, type FavoritePlacement, type FavoriteSnapshot } from "@/lib/favorites-shared";
 import { dateFromTimestamp, isoFromTimestamp, millisFromTimestamp } from "@/lib/firebase/decode";
 import { logError, recover } from "@/lib/log";
-import { getWork } from "@/lib/openalex";
+import { getWork, getWorksForSnapshots, shortId, type Work } from "@/lib/openalex";
 import { cleanText } from "@/lib/text";
 
 /**
@@ -50,11 +50,34 @@ export async function checkSnapshot(input: FavoriteSnapshot): Promise<{ snapshot
     return { snapshot: input, verified: false };
   }
   if (!work) return null;
-  // Jamais de repli sur l'instantané du client quand OpenAlex a répondu : un titre vide (ou fait seulement de
-  // caractères de contrôle) devient « Sans titre », sans quoi sanitizeSnapshot refuserait et le faux titre passerait.
-  const snap = snapshotFromWork(work);
-  const snapshot = sanitizeSnapshot({ ...snap, id: input.id, title: cleanText(snap.title, 500) || "Sans titre" });
+  // Jamais de repli sur l'instantané du client quand OpenAlex a répondu : un faux titre passerait.
+  const snapshot = storableSnapshot(work, input.id);
   return snapshot ? { snapshot, verified: true } : null;
+}
+
+/**
+ * Instantané d'un article connu par son seul identifiant (outils MCP d'ajout), reconstruit depuis OpenAlex comme dans
+ * `checkSnapshot`, mais sans instantané du client pour pallier une panne : l'erreur d'OpenAlex remonte. `null` : article
+ * inconnu d'OpenAlex.
+ */
+export async function snapshotById(id: string): Promise<FavoriteSnapshot | null> {
+  const work = await getWork(id);
+  return work ? storableSnapshot(work, id) : null;
+}
+
+/** Comme `snapshotById`, pour plusieurs articles en une requête : ceux qu'OpenAlex ne renvoie pas sont omis. */
+export async function snapshotsByIds(ids: readonly string[]): Promise<FavoriteSnapshot[]> {
+  const works = await getWorksForSnapshots(ids);
+  return works.flatMap((w) => storableSnapshot(w, shortId(w.id)) ?? []);
+}
+
+/**
+ * Instantané à stocker d'un article d'OpenAlex, sous l'identifiant demandé : un titre vide (ou fait seulement de
+ * caractères de contrôle) devient « Sans titre », sans quoi sanitizeSnapshot refuserait l'instantané.
+ */
+function storableSnapshot(work: Work, id: string): FavoriteSnapshot | null {
+  const snap = snapshotFromWork(work);
+  return sanitizeSnapshot({ ...snap, id, title: cleanText(snap.title, 500) || "Sans titre" });
 }
 
 /** Comme `checkSnapshot`, sans l'indicateur : pour un nouveau document (citation), où rien n'est écrasé. */

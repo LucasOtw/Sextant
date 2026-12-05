@@ -10,10 +10,12 @@ import { API_KEY_FORMAT, MAX_API_KEYS, type ApiKeyInfo } from "@/lib/api-keys-sh
 export { forgetAccountState } from "@/lib/account-state";
 
 /**
- * `apiKeys/{sha256(clé)}` = { uid, name, prefix, createdAt, lastUsedAt, sessionAuthTime }. Seule l'empreinte est
- * stockée : la clé n'est montrée qu'une fois, à sa création. Collection de premier niveau pour retrouver l'utilisateur
- * en une lecture. `sessionAuthTime` = date de connexion Google (s) de la session qui a créé la clé : la clé tombe avec
- * cette session quand les jetons sont révoqués (absent des clés créées avant ce champ).
+ * `apiKeys/{sha256(clé)}` = { uid, name, prefix, createdAt, lastUsedAt, sessionAuthTime, canWrite }. Seule l'empreinte
+ * est stockée : la clé n'est montrée qu'une fois, à sa création. Collection de premier niveau pour retrouver
+ * l'utilisateur en une lecture. `sessionAuthTime` = date de connexion Google (s) de la session qui a créé la clé : la clé
+ * tombe avec cette session quand les jetons sont révoqués (absent des clés créées avant ce champ). `canWrite` (absent :
+ * lecture seule, promise par la politique de confidentialité) ouvre les outils MCP d'ajout ; accordé depuis
+ * « Mon compte » avec une connexion récente (`setKeyWrite`).
  */
 
 export class ApiKeysLimitError extends Error {}
@@ -23,7 +25,14 @@ export function hashKey(key: string): string {
 }
 
 function toInfo(id: string, data: Record<string, unknown>): ApiKeyInfo {
-  return { id, name: String(data.name ?? ""), prefix: String(data.prefix ?? ""), createdAt: isoFromTimestamp(data.createdAt), lastUsedAt: isoFromTimestamp(data.lastUsedAt) };
+  return {
+    id,
+    name: String(data.name ?? ""),
+    prefix: String(data.prefix ?? ""),
+    createdAt: isoFromTimestamp(data.createdAt),
+    lastUsedAt: isoFromTimestamp(data.lastUsedAt),
+    canWrite: data.canWrite === true,
+  };
 }
 
 export async function listKeys(uid: string): Promise<ApiKeyInfo[]> {
@@ -36,14 +45,14 @@ export async function listKeys(uid: string): Promise<ApiKeyInfo[]> {
  * Export des données du compte : chaque clé sans son empreinte (identifiant du document), qui suffirait à la
  * reconnaître. `createdBySessionAt` = date de la connexion Google de la session qui l'a créée (`sessionAuthTime`).
  */
-export async function listKeysForExport(uid: string): Promise<{ name: string; prefix: string; createdAt: string | null; lastUsedAt: string | null; createdBySessionAt: string | null }[]> {
+export async function listKeysForExport(uid: string): Promise<{ name: string; prefix: string; createdAt: string | null; lastUsedAt: string | null; canWrite: boolean; createdBySessionAt: string | null }[]> {
   const db = await adminDb();
   const snap = await db.collection("apiKeys").where("uid", "==", uid).get();
   return snap.docs
     .map((d) => {
-      const { name, prefix, createdAt, lastUsedAt } = toInfo(d.id, d.data());
+      const { name, prefix, createdAt, lastUsedAt, canWrite } = toInfo(d.id, d.data());
       const session = d.get("sessionAuthTime");
-      return { name, prefix, createdAt, lastUsedAt, createdBySessionAt: typeof session === "number" && Number.isFinite(session) ? new Date(session * 1000).toISOString() : null };
+      return { name, prefix, createdAt, lastUsedAt, canWrite, createdBySessionAt: typeof session === "number" && Number.isFinite(session) ? new Date(session * 1000).toISOString() : null };
     })
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }
@@ -71,7 +80,19 @@ export async function createKey(uid: string, name: string, sessionAuthTime?: num
       ...(sessionAuthTime !== undefined && Number.isFinite(sessionAuthTime) ? { sessionAuthTime } : {}),
     });
   });
-  return { key, info: { id, name, prefix, createdAt: new Date().toISOString(), lastUsedAt: null } };
+  return { key, info: { id, name, prefix, createdAt: new Date().toISOString(), lastUsedAt: null, canWrite: false } };
+}
+
+/** Accorde ou retire l'écriture à une clé du compte. Faux si la clé n'existe pas ou appartient à un autre compte. */
+export async function setKeyWrite(uid: string, id: string, canWrite: boolean): Promise<boolean> {
+  const db = await adminDb();
+  const ref = db.doc(`apiKeys/${id}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get("uid") !== uid) return false;
+    tx.update(ref, { canWrite });
+    return true;
+  });
 }
 
 export async function revokeKey(uid: string, id: string): Promise<boolean> {
@@ -94,7 +115,7 @@ export async function revokeKey(uid: string, id: string): Promise<boolean> {
  * Échec fermé : si Firebase Auth ne répond pas, l'erreur remonte (la route répond 503 avec Retry-After), et non null,
  * qu'un client MCP lirait comme une clé révoquée.
  */
-export async function verifyKey(key: string): Promise<{ uid: string; keyId: string } | null> {
+export async function verifyKey(key: string): Promise<{ uid: string; keyId: string; canWrite: boolean } | null> {
   if (!API_KEY_FORMAT.test(key)) return null;
   const db = await adminDb();
   const id = hashKey(key);
@@ -125,7 +146,7 @@ export async function verifyKey(key: string): Promise<{ uid: string; keyId: stri
     batch.set(db.doc(`users/${uid}`), { lastKeyUsedAt: FieldValue.serverTimestamp() }, { merge: true });
     await batch.commit().catch((e) => logError("mcp.lastUsedAt", e));
   }
-  return { uid, keyId: id };
+  return { uid, keyId: id, canWrite: snap.get("canWrite") === true };
 }
 
 /** Suppression du compte : toutes ses clés. */

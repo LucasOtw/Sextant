@@ -24,7 +24,7 @@ const auth = vi.hoisted(() => {
 });
 const server = vi.hoisted(() => ({ after: vi.fn() }));
 const admin = vi.hoisted(() => ({ revokeRefreshTokens: vi.fn(), deleteUser: vi.fn(), verifyIdToken: vi.fn(), createSessionCookie: vi.fn(), getUser: vi.fn() }));
-const keys = vi.hoisted(() => ({ deleteAllKeys: vi.fn(), createKey: vi.fn(), listKeys: vi.fn() }));
+const keys = vi.hoisted(() => ({ deleteAllKeys: vi.fn(), createKey: vi.fn(), listKeys: vi.fn(), setKeyWrite: vi.fn(async () => true) }));
 
 vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/auth")>()), ...auth, isAuthEnabled: () => true }));
 vi.mock("@/lib/firebase/admin", () => ({
@@ -41,6 +41,7 @@ vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typ
 const { isRecentLogin } = await import("@/lib/auth");
 const accountRoute = await import("@/app/api/auth/account/route");
 const keysRoute = await import("@/app/api/account/keys/route");
+const keyRoute = await import("@/app/api/account/keys/[id]/route");
 const sessionsRoute = await import("@/app/api/auth/sessions/route");
 const sessionRoute = await import("@/app/api/auth/session/route");
 
@@ -116,6 +117,41 @@ describe("opérations sensibles : connexion Google récente exigée", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("retry-after")).toBe("5");
     expect(keys.createKey).not.toHaveBeenCalled();
+  });
+
+  const KEY_ID = "a".repeat(64);
+  const patchKey = (body: unknown) => keyRoute.PATCH(req(`/api/account/keys/${KEY_ID}`, "PATCH", body), { params: Promise.resolve({ id: KEY_ID }) });
+
+  it("PATCH /api/account/keys/[id] : accorder les ajouts exige une connexion récente, comme créer une clé", async () => {
+    auth.getCurrentUserStrict.mockResolvedValue(sessionUser(3 * 24 * 3600));
+    const res = await patchKey({ canWrite: true });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: REAUTH_REQUIRED });
+    expect(keys.setKeyWrite).not.toHaveBeenCalled();
+  });
+
+  it("PATCH /api/account/keys/[id] : ajouts accordés sur une connexion récente, état du compte relu", async () => {
+    auth.getCurrentUserStrict.mockResolvedValue(sessionUser(30));
+    const res = await patchKey({ canWrite: true });
+    expect(res.status).toBe(200);
+    expect(keys.setKeyWrite).toHaveBeenCalledWith(`u${n}`, KEY_ID, true);
+    expect(auth.recheckSession).toHaveBeenCalledWith(expect.objectContaining({ uid: `u${n}` }));
+  });
+
+  it("PATCH /api/account/keys/[id] : retirer les ajouts ne demande pas de reconnexion", async () => {
+    auth.getCurrentUserStrict.mockResolvedValue(sessionUser(3 * 24 * 3600));
+    const res = await patchKey({ canWrite: false });
+    expect(res.status).toBe(200);
+    expect(keys.setKeyWrite).toHaveBeenCalledWith(`u${n}`, KEY_ID, false);
+    expect(auth.recheckSession).not.toHaveBeenCalled();
+  });
+
+  it("PATCH /api/account/keys/[id] : corps sans booléen : 400 ; clé d'un autre compte : 404", async () => {
+    auth.getCurrentUserStrict.mockResolvedValue(sessionUser(30));
+    expect((await patchKey({ canWrite: "true" })).status).toBe(400);
+    expect(keys.setKeyWrite).not.toHaveBeenCalled();
+    keys.setKeyWrite.mockResolvedValueOnce(false);
+    expect((await patchKey({ canWrite: true })).status).toBe(404);
   });
 
   it("vérification de session en panne : 503 et non « Non connecté » (suppression du compte, clés)", async () => {

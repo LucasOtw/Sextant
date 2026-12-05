@@ -7,6 +7,8 @@ export interface ApiKeyInfo {
   prefix: string;
   createdAt: string | null;
   lastUsedAt: string | null;
+  /** Ajouts autorisés (favoris, listes) par les outils MCP d'écriture ; jamais de suppression. Coupé à la création. */
+  canWrite: boolean;
 }
 
 export const MAX_API_KEYS = 5;

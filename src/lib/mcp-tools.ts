@@ -1,10 +1,23 @@
 import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { listCollections } from "@/lib/collections";
+import { overLimit } from "@/lib/api/guard";
+import { addToCollection, CollectionNotFoundError, CollectionsLimitError, createCollection, listCollections } from "@/lib/collections";
+import { MAX_COLLECTION_DESCRIPTION, MAX_COLLECTION_NAME, sanitizeCollectionDescription, sanitizeCollectionName, type Collection } from "@/lib/collections-shared";
 import { formatApa } from "@/lib/citation";
-import { citationFromWork, type Favorite } from "@/lib/favorites-shared";
-import { countFavorites, findFavorites, getFavoritesByIds, listFavorites } from "@/lib/favorites";
+import { citationFromWork, type Favorite, type FavoriteSnapshot } from "@/lib/favorites-shared";
+import {
+  addFavorite,
+  countFavorites,
+  findFavorites,
+  FavoritesLimitError,
+  getFavoritesByIds,
+  listFavoriteIds,
+  listFavorites,
+  snapshotById,
+  snapshotsByIds,
+  storedCheck,
+} from "@/lib/favorites";
 import { abstractFromInvertedIndex, formatAuthors, openAccessUrl, typeLabel, venueName, workTitle } from "@/lib/format";
 import { citationBlock, sourceLabel, type Highlight } from "@/lib/highlights-shared";
 import { findHighlights, listHighlights } from "@/lib/highlights";
@@ -16,8 +29,10 @@ import { getRetractedIds, getSimilarWorks, getWork, searchWorks, type Work } fro
 import { SITE } from "@/lib/site";
 
 /**
- * Outils du serveur MCP de Sextant, en lecture seule : la recherche d'articles (OpenAlex, mêmes garde-fous que le site)
- * et la bibliothèque de l'utilisateur authentifié par sa clé (favoris, listes, citations, notes).
+ * Outils du serveur MCP de Sextant : la recherche d'articles (OpenAlex, mêmes garde-fous que le site) et la bibliothèque
+ * de l'utilisateur authentifié par sa clé (favoris, listes, citations, notes), en lecture. Trois outils d'ajout (favoris,
+ * création de liste, rangement dans une liste) répondent seulement à une clé autorisée à écrire dans « Mon compte » :
+ * aucun ne supprime ni ne modifie ce qui existe.
  */
 
 /** Passages lus au plus pour un article donné (le tri par date se fait en mémoire, sans index composite). */
@@ -30,9 +45,17 @@ const MAX_ARTICLE_HIGHLIGHTS = 200;
 const MCP_SCAN_MAX = 600;
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+/** Ajouts seulement : un article déjà présent est laissé tel quel, d'où un nouvel appel sans effet. */
+const ADD_ONLY = { readOnlyHint: false, destructiveHint: false, idempotentHint: true } as const;
 const articleId = z.string().regex(new RegExp(BATCH_WORK_ID.source, "i"), "Identifiant OpenAlex attendu, par exemple W2741809807").describe("Identifiant OpenAlex de l'article (W…)");
 
-type Ctx = { http?: { authInfo?: { extra?: Record<string, unknown> } } };
+/** Articles rangés au plus par appel : une transaction chacun, l'appel reste court (OpenAlex : une requête pour tous). */
+const MAX_WRITE_BATCH = 25;
+const articleIds = z.array(articleId).min(1).max(MAX_WRITE_BATCH).describe(`Identifiants OpenAlex des articles (${MAX_WRITE_BATCH} au plus)`);
+
+const WRITE_REFUSED = `Cette clé est en lecture seule. Pour laisser l'assistant ajouter des favoris et remplir des listes, autorisez les ajouts sur cette clé dans Mon compte : ${SITE.url}/compte#assistants`;
+
+type Ctx = { http?: { authInfo?: { scopes?: string[]; extra?: Record<string, unknown> } } };
 
 function uidOf(ctx: Ctx): string {
   const uid = ctx.http?.authInfo?.extra?.uid;
@@ -42,6 +65,148 @@ function uidOf(ctx: Ctx): string {
 
 function text(t: string) {
   return { content: [{ type: "text" as const, text: t }] };
+}
+
+/** Échec signalé comme tel à l'assistant (`isError`), qui ne le prend pas pour un résultat. */
+function failure(t: string) {
+  return { ...text(t), isError: true };
+}
+
+type ToolResult = ReturnType<typeof text> & { isError?: boolean };
+
+/**
+ * Outil d'ajout : refusé sans la portée « write », que la route ne pose que pour une clé autorisée (app/api/mcp/route.ts).
+ * Ne pas passer par `requireScopes` du SDK : un défi OAuth ne dit rien à une clé d'API, l'assistant doit lire où autoriser
+ * les ajouts. Un outil d'ajout s'enregistre toujours par ici, jamais par `server.registerTool`.
+ */
+function registerWriteTool<S extends z.ZodObject>(
+  server: McpServer,
+  name: string,
+  { openWorldHint, inputSchema, ...config }: { title: string; description: string; inputSchema: S; openWorldHint: boolean },
+  handler: (args: z.output<S>, uid: string) => Promise<ToolResult>,
+): void {
+  // Schéma élargi pour le seul typage du SDK (son type de rappel reste indécis sur un générique) : la validation est la même.
+  const schema: z.ZodObject = inputSchema;
+  server.registerTool(name, { ...config, inputSchema: schema, annotations: { ...ADD_ONLY, openWorldHint } }, async (args, ctx) => {
+    const c = ctx as Ctx;
+    if (c.http?.authInfo?.scopes?.includes("write") !== true) return failure(WRITE_REFUSED);
+    return handler(args as z.output<S>, uidOf(c));
+  });
+}
+
+/** Liste de ce nom, accents et casse ignorés. */
+function listNamed(lists: readonly Collection[], name: string): Collection | undefined {
+  const q = fold(name);
+  return lists.find((l) => fold(l.name) === q);
+}
+
+/**
+ * Liste désignée par son identifiant, son nom, sinon une partie de son nom. Pour un ajout, une partie du nom ne vaut que
+ * si elle ne désigne qu'une liste : un article rangé ailleurs ne s'enlève pas par ce serveur.
+ */
+function findList(lists: readonly Collection[], query: string, partial: "first" | "unique"): Collection | undefined {
+  const raw = query.trim();
+  const exact = lists.find((l) => l.id === raw) ?? listNamed(lists, raw);
+  if (exact) return exact;
+  const q = fold(raw);
+  const matches = lists.filter((l) => fold(l.name).includes(q));
+  return partial === "first" || matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Bilan d'un ajout, article par article : ce qui reste à faire est nommé, l'assistant peut le relancer. */
+interface AddReport {
+  added: string[];
+  already: string[];
+  missing: string[];
+  /** Phrase de cause, puis articles non traités pour elle. */
+  pending: Map<string, string[]>;
+}
+
+/** Instantanés d'OpenAlex pour un appel ; `down` : OpenAlex n'a pas répondu, il n'est plus attendu. */
+interface Lookup {
+  works: Map<string, FavoriteSnapshot>;
+  down: boolean;
+}
+
+/** Une requête à OpenAlex pour tous les articles de l'appel, au lieu d'une par article. */
+async function lookUp(ids: readonly string[]): Promise<Lookup> {
+  try {
+    return { works: new Map((await snapshotsByIds(ids)).map((s) => [s.id, s])), down: false };
+  } catch (e) {
+    logError("mcp.write.openalex", e);
+    return { works: new Map(), down: true };
+  }
+}
+
+/**
+ * Instantané d'un article à enregistrer : celui du lot, sinon OpenAlex pour lui seul (identifiant inconnu, ou fusionné
+ * dans un autre), sinon l'instantané déjà stocké d'un favori, qui n'écrase rien (`storedCheck`) : comme sur le site, sans
+ * instantané du client ici. OpenAlex en panne n'est plus attendu pour les articles suivants : l'appel reste court.
+ */
+async function snapshotFor(uid: string, id: string, l: Lookup): Promise<{ snapshot: FavoriteSnapshot; verified: boolean } | "missing" | "unavailable"> {
+  let snapshot = l.works.get(id) ?? null;
+  if (!snapshot && !l.down) {
+    try {
+      snapshot = await snapshotById(id);
+    } catch (e) {
+      logError("mcp.write.openalex", e, { work: id });
+      l.down = true;
+    }
+  }
+  if (snapshot) return { snapshot, verified: true };
+  return (await storedCheck(uid, id)) ?? (l.down ? "unavailable" : "missing");
+}
+
+/**
+ * Ajoute un à un les articles absents de `present`, au rythme des favoris du site (seau `mcp-write`, par article).
+ * Plafond atteint, liste disparue ou panne de Firestore : arrêt, le reste est rendu comme non traité.
+ */
+async function addArticles(uid: string, ids: readonly string[], present: ReadonlySet<string>, write: (s: FavoriteSnapshot, verified: boolean) => Promise<unknown>): Promise<AddReport> {
+  const report: AddReport = { added: [], already: ids.filter((id) => present.has(id)), missing: [], pending: new Map() };
+  const todo = ids.filter((id) => !present.has(id));
+  const hold = (reason: string, rest: string[]) => report.pending.set(reason, [...(report.pending.get(reason) ?? []), ...rest]);
+  const fetched = await lookUp(todo);
+  for (const [i, id] of todo.entries()) {
+    if (overLimit("mcp-write", uid)) {
+      hold("Trop d'ajouts en une minute : réessayez dans une minute.", todo.slice(i));
+      break;
+    }
+    const found = await snapshotFor(uid, id, fetched);
+    if (found === "missing") {
+      report.missing.push(id);
+      continue;
+    }
+    if (found === "unavailable") {
+      hold("OpenAlex ne répond pas : réessayez plus tard.", [id]);
+      continue;
+    }
+    try {
+      await write(found.snapshot, found.verified);
+      report.added.push(`${found.snapshot.title} — ${id}`);
+    } catch (e) {
+      const expected = e instanceof FavoritesLimitError || e instanceof CollectionsLimitError || e instanceof CollectionNotFoundError;
+      if (!expected) logError("mcp.write", e, { work: id });
+      hold(expected ? (e as Error).message : "Enregistrement momentanément impossible : réessayez.", todo.slice(i));
+      break;
+    }
+  }
+  return report;
+}
+
+function addReportText(r: AddReport, done: string, alreadyLabel: string): string {
+  return [
+    r.added.length ? `${r.added.length} article(s) ${done} :\n${r.added.map((l) => `- ${l}`).join("\n")}` : "Aucun article ajouté.",
+    r.already.length ? `${alreadyLabel} : ${r.already.join(", ")}.` : "",
+    r.missing.length ? `Introuvables dans OpenAlex : ${r.missing.join(", ")}.` : "",
+    ...[...r.pending].map(([reason, rest]) => `${reason} Non traités : ${rest.join(", ")}.`),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Identifiants dédoublonnés, à la forme stockée (« W123 », quelle que soit la casse reçue : le schéma n'admet que celle-là). */
+function uniqueIds(ids: readonly string[]): string[] {
+  return [...new Set(ids.map((id) => id.toUpperCase()))];
 }
 
 function workLine(w: Work, i?: number): string {
@@ -217,8 +382,7 @@ export function registerSextantTools(server: McpServer) {
       const uid = uidOf(ctx as Ctx);
       // Les listes (≤ 50 lectures), puis seulement les favoris de la liste trouvée, pas toute la bibliothèque.
       const lists = await listCollections(uid);
-      const q = fold(list.trim());
-      const found = lists.find((l) => l.id === list.trim()) ?? lists.find((l) => fold(l.name) === q) ?? lists.find((l) => fold(l.name).includes(q));
+      const found = findList(lists, list, "first");
       if (!found) return text(`Aucune liste « ${list} ». Listes existantes : ${lists.map((l) => l.name).join(", ") || "aucune"}.`);
       const items: Favorite[] = await getFavoritesByIds(uid, found.articleIds);
       const { retracted, caveat } = await retractedAmong(items.map((f) => f.id));
@@ -293,6 +457,77 @@ export function registerSextantTools(server: McpServer) {
       return text(
         notes.map((n) => `## ${retracted.has(n.workId) ? RETRACTED_TAG : ""}${n.article.title} (${n.article.year ?? "s. d."}) — ${n.workId}\n${n.text}`).join("\n\n") + caveat,
       );
+    },
+  );
+
+  // Ajouts : seulement pour une clé autorisée à écrire.
+
+  registerWriteTool(
+    server,
+    "add_to_favorites",
+    {
+      title: "Ajouter aux favoris",
+      description: `Enregistre des articles dans les favoris de l'utilisateur, ${MAX_WRITE_BATCH} au plus par appel. Un article déjà en favori est laissé tel quel ; rien n'est retiré. Exige une clé autorisée à écrire (Mon compte).`,
+      inputSchema: z.object({ article_ids: articleIds }),
+      openWorldHint: true,
+    },
+    async ({ article_ids }, uid) => {
+      const present = new Set(await listFavoriteIds(uid));
+      const report = await addArticles(uid, uniqueIds(article_ids), present, (s, verified) => addFavorite(uid, s, verified));
+      return text(addReportText(report, "ajouté(s) aux favoris", "Déjà en favoris"));
+    },
+  );
+
+  registerWriteTool(
+    server,
+    "create_list",
+    {
+      title: "Créer une liste",
+      description:
+        "Crée une liste dans la bibliothèque de l'utilisateur (par exemple « Sujet voix »), avec une description facultative. Si une liste porte déjà ce nom, la renvoie sans en créer une autre. Exige une clé autorisée à écrire (Mon compte).",
+      inputSchema: z.object({
+        name: z.string().min(1).max(MAX_COLLECTION_NAME).describe("Nom de la liste"),
+        description: z.string().max(MAX_COLLECTION_DESCRIPTION).optional().describe("Une phrase sur le contenu de la liste"),
+      }),
+      openWorldHint: false,
+    },
+    async ({ name, description }, uid) => {
+      const clean = sanitizeCollectionName(name);
+      if (!clean) return failure("Nom de liste vide.");
+      const existing = listNamed(await listCollections(uid), clean);
+      if (existing) return text(`La liste « ${existing.name} » existe déjà (id ${existing.id}, ${existing.articleIds.length} article(s)). Rangez-y des articles avec add_to_list.`);
+      if (overLimit("mcp-write", uid)) return failure("Trop d'ajouts en une minute : réessayez dans une minute.");
+      try {
+        const created = await createCollection(uid, clean, sanitizeCollectionDescription(description));
+        return text(`Liste « ${created.name} » créée (id ${created.id}). Rangez-y des articles avec add_to_list.`);
+      } catch (e) {
+        if (e instanceof CollectionsLimitError) return failure(e.message);
+        throw e;
+      }
+    },
+  );
+
+  registerWriteTool(
+    server,
+    "add_to_list",
+    {
+      title: "Ranger dans une liste",
+      description: `Ajoute des articles à une liste de l'utilisateur, ${MAX_WRITE_BATCH} au plus par appel ; comme sur le site, ils sont aussi enregistrés en favoris. La liste se désigne par son identifiant ou son nom (create_list la crée si besoin). Rien n'est retiré. Exige une clé autorisée à écrire (Mon compte).`,
+      inputSchema: z.object({
+        list: z.string().min(1).max(100).describe("Identifiant ou nom de la liste"),
+        article_ids: articleIds,
+      }),
+      openWorldHint: true,
+    },
+    async ({ list, article_ids }, uid) => {
+      const lists = await listCollections(uid);
+      const found = findList(lists, list, "unique");
+      if (!found) {
+        const names = lists.map((l) => `« ${l.name} »`).join(", ") || "aucune";
+        return failure(`Aucune liste ne correspond à « ${list} » sans ambiguïté. Listes existantes : ${names}. Donnez le nom exact, ou créez la liste avec create_list.`);
+      }
+      const report = await addArticles(uid, uniqueIds(article_ids), new Set(found.articleIds), (s, verified) => addToCollection(uid, found.id, s, verified));
+      return text(addReportText(report, `rangé(s) dans « ${found.name} » (et dans les favoris)`, "Déjà dans la liste"));
     },
   );
 }
