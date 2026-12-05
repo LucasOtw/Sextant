@@ -148,6 +148,9 @@ const LIST_SELECT = [
 /** « Pour vous » : les cartes compactes n'affichent pas le résumé, inutile de le transporter (PERF-25). */
 const RECO_SELECT = LIST_SELECT.replace(",abstract_inverted_index", "");
 
+/** Instantané d'un favori (`snapshotFromWork`) : les champs des cartes et la pagination, sans résumé ni sujets. */
+const SNAPSHOT_SELECT = `${RECO_SELECT},biblio`;
+
 const DETAIL_SELECT = [
   LIST_SELECT,
   "referenced_works_count",
@@ -392,6 +395,14 @@ export async function getRetractedIds(ids: string[]): Promise<Set<string>> {
 /** Récupère plusieurs travaux par identifiant (types vérifiés, sans paratexte ni rétracté), dans l'ordre demandé. */
 function getWorksByIds(ids: string[]): Promise<Work[]> {
   return fetchByIds<Work>(ids, [...BASE_FILTERS, `type:${VERIFIED_TYPES}`], LIST_SELECT);
+}
+
+/**
+ * Travaux à enregistrer en favori (outils MCP d'ajout), en une requête : sans filtre, comme `getWork`, un article de tout
+ * type s'enregistre. Ceux qu'OpenAlex ne renvoie pas (inconnus, ou fusionnés dans un autre) sont omis.
+ */
+export function getWorksForSnapshots(ids: readonly string[]): Promise<Work[]> {
+  return fetchByIds<Work>([...ids], [], SNAPSHOT_SELECT);
 }
 
 /** Travaux du même sujet principal, hors l'article courant. */

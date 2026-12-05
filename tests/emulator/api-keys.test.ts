@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adminAuth } from "@/lib/firebase/admin";
-import { createKey, forgetAccountState, verifyKey } from "@/lib/api-keys";
+import { createKey, forgetAccountState, listKeys, setKeyWrite, verifyKey } from "@/lib/api-keys";
 import { newUid } from "./helpers";
 
 /** SEC-11 : une clé MCP suit l'état du compte Firebase (émulateurs Auth et Firestore, projet demo-…). */
@@ -57,5 +57,25 @@ describe("verifyKey et l'état du compte (émulateurs)", () => {
     forgetAccountState(uid);
     expect(await verifyKey(stolen)).toBeNull();
     expect(await verifyKey(fresh)).toMatchObject({ uid });
+  });
+
+  it("droit d'ajout : coupé à la création, accordé et retiré par le titulaire seulement", async () => {
+    const uid = newUid();
+    const auth = await adminAuth();
+    await auth.createUser({ uid });
+    const { key, info } = await createKey(uid, "Claude");
+    expect(info.canWrite).toBe(false);
+    expect(await verifyKey(key)).toMatchObject({ uid, canWrite: false });
+
+    expect(await setKeyWrite(newUid(), info.id, true)).toBe(false);
+    expect(await verifyKey(key)).toMatchObject({ canWrite: false });
+
+    expect(await setKeyWrite(uid, info.id, true)).toBe(true);
+    expect(await verifyKey(key)).toMatchObject({ uid, canWrite: true });
+    expect((await listKeys(uid))[0]).toMatchObject({ id: info.id, canWrite: true });
+
+    expect(await setKeyWrite(uid, info.id, false)).toBe(true);
+    expect(await verifyKey(key)).toMatchObject({ canWrite: false });
+    expect(await setKeyWrite(uid, "f".repeat(64), true)).toBe(false);
   });
 });

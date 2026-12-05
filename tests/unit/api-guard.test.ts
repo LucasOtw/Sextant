@@ -79,7 +79,7 @@ describe("garde commune des routes API (QUAL-05)", () => {
     const perMinute = Object.fromEntries(Object.entries(RATE_LIMITS).map(([k, v]) => [k, v.windowMs === 60_000 ? v.limit : `${v.limit}/${v.windowMs}`]));
     expect(perMinute).toEqual({
       collections: 60, "collections-items": 90, favorites: 90, highlights: 90, notes: 90, keys: 10, export: 5,
-      "feedback-post": "5/3600000", "feedback-vote": 60, "account-del": 3, "sessions-revoke": 3, mcp: 90, "mcp-ip": 300,
+      "feedback-post": "5/3600000", "feedback-vote": 60, "account-del": 3, "sessions-revoke": 3, mcp: 90, "mcp-write": 90, "mcp-ip": 300,
       "summary-read": 60, summary: 10, pdf: 30, pdfr: 300, "pdf-head": 60, reco: 30, suggest: 120, author: 120, csp: 20,
       "page-lib": 30, "feedback-view": 120, "share-view": 120,
     });

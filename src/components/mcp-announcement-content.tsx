@@ -44,7 +44,7 @@ export default function McpAnnouncementContent({ onClose }: { onClose: () => voi
             <DialogTitle className="title-display">Sextant, dans votre assistant IA</DialogTitle>
             <DialogDescription className="text-meta leading-relaxed text-muted-foreground">
               Branchez Sextant à Claude, ChatGPT ou tout assistant compatible MCP. Il peut alors chercher des articles vérifiés et lire
-              vos favoris, listes, citations et notes, sans rien pouvoir modifier.
+              vos favoris, listes, citations et notes. Il n'y ajoute rien sans votre accord, et ne peut rien supprimer.
             </DialogDescription>
           </div>
 

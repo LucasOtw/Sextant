@@ -19,7 +19,7 @@ const handler = createMcpHandler(
   {
     serverInfo: { name: "sextant", version: "1.0.0" },
     instructions:
-      "Sextant donne accès à des publications scientifiques vérifiées (OpenAlex) et à la bibliothèque personnelle de l'utilisateur : favoris, listes, citations surlignées avec leur page, notes. Cite toujours la source (référence APA fournie) et renvoie vers la fiche Sextant de l'article.",
+      "Sextant donne accès à des publications scientifiques vérifiées (OpenAlex) et à la bibliothèque personnelle de l'utilisateur : favoris, listes, citations surlignées avec leur page, notes. Cite toujours la source (référence APA fournie) et renvoie vers la fiche Sextant de l'article. Si l'utilisateur a autorisé l'écriture sur sa clé, add_to_favorites, create_list et add_to_list rangent des articles ; rien ne se supprime par ce serveur.",
   },
 );
 
@@ -27,14 +27,15 @@ const handler = createMcpHandler(
  * Clés vérifiées par `entry` pour la requête en cours : withMcpAuth transforme tout refus ou toute exception de sa
  * vérification en 401 « invalid_token ». Le tri (503, 429, 401) se fait donc avant, et withMcpAuth ne fait que relire.
  */
-const verified = new WeakMap<Request, { uid: string; keyId: string }>();
+const verified = new WeakMap<Request, { uid: string; keyId: string; canWrite: boolean }>();
 
 const authed = withMcpAuth(
   handler,
   async (req) => {
     const found = verified.get(req);
     if (!found) return undefined;
-    return { token: "sxt", clientId: `sextant-key:${found.keyId.slice(0, 12)}`, scopes: ["read"], extra: { uid: found.uid } };
+    // « write » seulement pour une clé autorisée dans Mon compte : les outils d'ajout le vérifient (lib/mcp-tools.ts).
+    return { token: "sxt", clientId: `sextant-key:${found.keyId.slice(0, 12)}`, scopes: found.canWrite ? ["read", "write"] : ["read"], extra: { uid: found.uid } };
   },
   { required: true },
 );
@@ -77,7 +78,7 @@ async function entry(req: Request): Promise<Response> {
   if (!key) return missingKey();
   // Avant toute lecture Firestore : chaque clé bien formée, même fausse, coûte une lecture (limite par instance).
   if (overLimit("mcp-ip", clientIp(req))) return jsonRpcError(429, "Trop de requêtes, réessayez dans une minute.", 60);
-  let found: { uid: string; keyId: string } | null;
+  let found: { uid: string; keyId: string; canWrite: boolean } | null;
   try {
     found = await verifyKey(key);
   } catch (e) {

@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
-import { isRecentLogin, reauthRequired, recheckSession } from "@/lib/auth";
-import { PRIVATE, requireUser, serverError } from "@/lib/api/guard";
+import { PRIVATE, requireFreshLogin, requireUser, serverError } from "@/lib/api/guard";
 import { ApiKeysLimitError, createKey, listKeys } from "@/lib/api-keys";
 import { MAX_API_KEY_NAME } from "@/lib/api-keys-shared";
 import { cleanText } from "@/lib/text";
-import { logError } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -25,15 +23,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { user, refused } = await requireUser(req, { bucket: "keys", maxBody: 4_096 });
   if (refused) return refused;
-  if (!isRecentLogin(user)) return reauthRequired();
   // État du compte relu sans le cache de l'instance : une révocation faite ailleurs il y a moins de 5 minutes compte
   // déjà (un getUser par création de clé). La clé est de toute façon rattachée à la session (sessionAuthTime).
-  try {
-    if (!(await recheckSession(user))) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
-  } catch (e) {
-    logError("account.keys.recheck", e);
-    return NextResponse.json({ error: "Vérification de session momentanément impossible, réessayez." }, { status: 503, headers: { ...PRIVATE, "retry-after": "5" } });
-  }
+  const stale = await requireFreshLogin(user, "account.keys.recheck");
+  if (stale) return stale;
   let name = "";
   try {
     name = cleanText(((await req.json()) as { name?: unknown }).name, MAX_API_KEY_NAME);

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CheckIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, CopyIcon, KeyRoundIcon, ListPlusIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ToggleChip } from "@/components/ui/toggle-chip";
 import { MAX_API_KEY_NAME, MAX_API_KEYS, type ApiKeyInfo } from "@/lib/api-keys-shared";
 import { needsReauth, ReauthDialog } from "@/components/auth/reauth";
 import { useClientValue } from "@/hooks/use-client-value";
@@ -16,6 +17,8 @@ import { DATE_SHORT } from "@/lib/dates";
 import { frSpaces } from "@/lib/text";
 
 const COPY_FAILURE = "Presse-papiers indisponible : sélectionnez le texte pour le copier.";
+const CREATE_REAUTH = "Par sécurité, créer une clé demande une connexion Google récente : une clé donne accès à votre bibliothèque tant qu'elle n'est pas révoquée.";
+const WRITE_REAUTH = "Par sécurité, autoriser les ajouts demande une connexion Google récente : la clé pourra ranger des articles dans vos favoris et vos listes tant qu'elle n'est pas révoquée.";
 
 /** Bloc technique secondaire : libellé et bouton sur une ligne, texte en dessous, retour à la ligne plutôt que défilement. */
 function CopyBlock({ label, value }: { label: string; value: string }) {
@@ -54,6 +57,10 @@ export function McpKeys() {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ key: string; info: ApiKeyInfo } | null>(null);
   const [reauth, setReauth] = useState(false);
+  /** Ce que la confirmation d'identité autorise et l'action rejouée après elle, gardés pendant l'animation de fermeture. */
+  const [reauthFor, setReauthFor] = useState<{ description: string; retry: () => void } | null>(null);
+  /** Clé dont le droit d'ajout est en cours d'enregistrement : sa puce reste occupée. */
+  const [writing, setWriting] = useState<string | null>(null);
   /** Origine de la page, pour l'adresse du connecteur : celle de production au rendu serveur (QUAL-31). */
   const origin = useClientValue(() => window.location.origin, "https://sextant.site");
   /** Clé dont la révocation attend confirmation (A11Y-24) : une clé révoquée ne se récupère pas. */
@@ -84,7 +91,7 @@ export function McpKeys() {
       const res = await fetch("/api/account/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
       // Connexion Google trop ancienne (SEC-09) : confirmation d'identité, puis la création est rejouée.
       if (await needsReauth(res)) {
-        setReauth(true);
+        askReauth(CREATE_REAUTH, () => void create());
         return;
       }
       const data = (await res.json().catch(() => ({}))) as { key?: string; info?: ApiKeyInfo; error?: string };
@@ -96,6 +103,33 @@ export function McpKeys() {
       toast.error(e instanceof Error ? e.message : "La clé n'a pas pu être créée.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  function askReauth(description: string, retry: () => void) {
+    setReauthFor({ description, retry });
+    setReauth(true);
+  }
+
+  /** Accorde ou retire les ajouts (favoris, listes) par les outils MCP ; les accorder demande une connexion récente. */
+  async function setWrite(k: ApiKeyInfo, canWrite: boolean) {
+    setWriting(k.id);
+    try {
+      const res = await fetch(`/api/account/keys/${k.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ canWrite }) });
+      if (await needsReauth(res)) {
+        askReauth(WRITE_REAUTH, () => void setWrite(k, canWrite));
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "La modification a échoué, réessayez.");
+      setKeys((list) => (list ?? []).map((x) => (x.id === k.id ? { ...x, canWrite } : x)));
+      toast(canWrite ? "Ajouts autorisés." : "Clé repassée en lecture seule.", {
+        description: frSpaces(canWrite ? `L'assistant qui utilise « ${k.name} » peut ranger des articles dans vos favoris et vos listes, sans rien pouvoir supprimer.` : `« ${k.name} » ne peut plus rien ajouter.`),
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "La modification a échoué, réessayez.");
+    } finally {
+      setWriting(null);
     }
   }
 
@@ -126,8 +160,9 @@ export function McpKeys() {
   return (
     <div className="surface-card flex flex-col gap-4 rounded-2xl p-5">
       <p className="max-w-measure-text text-meta leading-relaxed text-muted-foreground">
-        Donnez à Claude, ChatGPT ou un autre assistant compatible MCP l'accès, en lecture seule, à votre bibliothèque Sextant (favoris,
-        listes, citations, notes) et à la recherche d'articles. Chaque assistant reçoit sa propre clé, révocable à tout moment.
+        Donnez à Claude, ChatGPT ou un autre assistant compatible MCP l'accès à votre bibliothèque Sextant (favoris, listes, citations,
+        notes) et à la recherche d'articles. Une clé ne fait que lire, sauf si vous l'autorisez à ranger des articles dans vos favoris et
+        vos listes ; elle ne peut jamais rien supprimer. Chaque assistant reçoit sa propre clé, révocable à tout moment.
       </p>
 
       {keys === null ? (
@@ -142,21 +177,32 @@ export function McpKeys() {
                   <span className="tabular-nums">{k.prefix}…</span>
                   {k.createdAt && <>, créée le {DATE_SHORT.format(new Date(k.createdAt))}</>}
                   {", "}{k.lastUsedAt ? `utilisée le ${DATE_SHORT.format(new Date(k.lastUsedAt))}` : "jamais utilisée"}
+                  {k.canWrite ? ", ajouts autorisés" : ", lecture seule"}
                 </p>
               </div>
-              <Button
-                variant="destructive-ghost"
-                size="sm"
-                data-focus-key="revoke"
-                onClick={(e) => {
-                  revokeFrom.current = e.currentTarget;
-                  setRevoking(k);
-                  setConfirming(true);
-                }}
-                aria-label={`Révoquer la clé ${k.name}`}
-              >
-                <Trash2Icon /> Révoquer
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <ToggleChip
+                  active={k.canWrite}
+                  disabled={writing === k.id}
+                  onClick={() => void setWrite(k, !k.canWrite)}
+                  aria-label={`Autoriser les ajouts pour la clé ${k.name}`}
+                >
+                  {writing === k.id ? <Loader2Icon className="animate-spin" aria-hidden /> : <ListPlusIcon aria-hidden />} Autoriser les ajouts
+                </ToggleChip>
+                <Button
+                  variant="destructive-ghost"
+                  size="sm"
+                  data-focus-key="revoke"
+                  onClick={(e) => {
+                    revokeFrom.current = e.currentTarget;
+                    setRevoking(k);
+                    setConfirming(true);
+                  }}
+                  aria-label={`Révoquer la clé ${k.name}`}
+                >
+                  <Trash2Icon /> Révoquer
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -189,12 +235,7 @@ export function McpKeys() {
         </div>
       </details>
 
-      <ReauthDialog
-        open={reauth}
-        onOpenChange={setReauth}
-        description="Par sécurité, créer une clé demande une connexion Google récente : une clé donne accès à votre bibliothèque tant qu'elle n'est pas révoquée."
-        onConfirmed={() => void create()}
-      />
+      <ReauthDialog open={reauth} onOpenChange={setReauth} description={reauthFor?.description ?? ""} onConfirmed={() => reauthFor?.retry()} />
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent

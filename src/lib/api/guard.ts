@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { getCurrentUser, requireStrictUser, type SessionUser } from "@/lib/auth";
+import { getCurrentUser, isRecentLogin, reauthRequired, recheckSession, requireStrictUser, type SessionUser } from "@/lib/auth";
 import { logError, type LogContext } from "@/lib/log";
 import { rateLimit } from "@/lib/rate-limit";
 import { rejectCrossSite, rejectLargeBody } from "@/lib/security";
@@ -40,6 +40,8 @@ export const RATE_LIMITS = {
   "sessions-revoke": { limit: 3, windowMs: MINUTE },
   /** Par compte : les cinq clés possibles d'un compte partagent le même compteur. */
   mcp: { limit: 90, windowMs: MINUTE },
+  /** Outils MCP d'ajout, par compte et par article : le rythme des favoris et des listes sur le site. */
+  "mcp-write": { limit: 90, windowMs: MINUTE },
   // Par adresse IP.
   /** Avant toute lecture Firestore : chaque clé bien formée, même fausse, coûte une lecture. */
   "mcp-ip": { limit: 300, windowMs: MINUTE },
@@ -118,4 +120,20 @@ export async function requireUser(req: Request, options: GuardOptions = {}): Pro
   }
   if (options.bucket && overLimit(options.bucket, user.uid)) return { user: null, refused: tooMany(options.tooManyMessage) };
   return { user, refused: null };
+}
+
+/**
+ * Après `requireUser`, garde d'une opération qui étend un accès durable (créer une clé MCP, lui accorder les ajouts) :
+ * connexion Google récente (SEC-09), puis état du compte relu sans le cache de l'instance (`recheckSession`). `null` si
+ * l'opération peut continuer, sinon la réponse : 401 `reauth_required`, 401, ou 503 si Firebase Auth ne répond pas.
+ */
+export async function requireFreshLogin(user: SessionUser, scope: string): Promise<NextResponse | null> {
+  if (!isRecentLogin(user)) return reauthRequired();
+  try {
+    if (!(await recheckSession(user))) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
+  } catch (e) {
+    logError(scope, e);
+    return NextResponse.json({ error: "Vérification de session momentanément impossible, réessayez." }, { status: 503, headers: { ...PRIVATE, "retry-after": "5" } });
+  }
+  return null;
 }

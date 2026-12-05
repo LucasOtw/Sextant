@@ -49,7 +49,15 @@ describe("verifyKey : état du compte Firebase", () => {
 
   it("accepte une clé d'un compte actif, jamais révoqué depuis sa création", async () => {
     state.getUser.mockResolvedValue({ disabled: false, tokensValidAfterTime: "Mon, 01 Jun 2026 08:00:00 GMT" });
-    await expect(verifyKey(KEY)).resolves.toEqual({ uid: "u1", keyId: hashKey(KEY) });
+    await expect(verifyKey(KEY)).resolves.toEqual({ uid: "u1", keyId: hashKey(KEY), canWrite: false });
+  });
+
+  it("transmet le droit d'ajout de la clé, seulement s'il vaut exactement true", async () => {
+    state.getUser.mockResolvedValue({ disabled: false, tokensValidAfterTime: "Mon, 01 Jun 2026 08:00:00 GMT" });
+    state.doc = { ...state.doc, canWrite: true };
+    await expect(verifyKey(KEY)).resolves.toMatchObject({ canWrite: true });
+    state.doc = { ...state.doc, canWrite: "true" };
+    await expect(verifyKey(KEY)).resolves.toMatchObject({ canWrite: false });
   });
 
   it("refuse une clé inconnue", async () => {
