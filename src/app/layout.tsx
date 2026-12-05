@@ -16,9 +16,9 @@ export const metadata: Metadata = {
   // Base des adresses relatives (canoniques, image de partage) : l'adresse de production, y compris sur un déploiement de
   // prévisualisation (Vercel y ajoute de lui-même un en-tête noindex).
   metadataBase: new URL(SITE.url),
-  title: { default: "Sextant — la littérature scientifique, sans détour", template: "%s · Sextant" },
-  description:
-    "Articles évalués par les pairs, thèses et ouvrages universitaires : recherche par mots-clés, métadonnées claires, accès ouvert, articles similaires.",
+  // Titre de l'accueil : la marque, puis ce que l'on tape dans un moteur pour trouver le site.
+  title: { default: "Sextant — recherche d'articles scientifiques, sans détour", template: "%s · Sextant" },
+  description: SITE.description,
   // Fichiers statiques de public/ (favicon.ico y est aussi, pour les navigateurs et robots qui le demandent sans balise).
   icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/apple-touch-icon.png" },
   // Aperçus de partage (QUAL-18) : ni titre ni description ici, Next reprend ceux de chaque page pour og:* et twitter:*,

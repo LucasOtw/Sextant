@@ -7,6 +7,10 @@ import { SITE } from "@/lib/site";
 import { THEMES, themeCanonical, themeMetaDescription, themePageMeta } from "@/lib/themes";
 import { parseSearchParams } from "@/lib/search-params";
 import robots from "@/app/robots";
+import { homeJsonLd } from "@/lib/structured-data";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { JsonLd } from "@/components/json-ld";
 import { makeWork } from "../fixtures";
 
 const UA = {
@@ -109,7 +113,7 @@ describe("pages de thème (QUAL-18)", () => {
       return themePageMeta(theme, page, topic, list);
     };
     const plain = meta({});
-    expect(plain).toEqual({ name: "Informatique", description: themeMetaDescription(theme), canonical: "/theme/informatique" });
+    expect(plain).toEqual({ name: "Informatique : articles scientifiques", description: themeMetaDescription(theme), canonical: "/theme/informatique" });
     const onTopic = meta({ topic: "T10028", page: "3" });
     expect(onTopic.name).toBe("Topic Modeling — Informatique");
     expect(onTopic.description).toContain("« Topic Modeling » (Informatique)");
@@ -128,6 +132,26 @@ describe("accueil", () => {
     expect(metadata.alternates?.canonical).toBe("/");
     expect(metadata.title).toBeUndefined();
   });
+
+  it("description du site : « articles scientifiques », sous 160 caractères (au-delà, Google la coupe)", () => {
+    expect(SITE.description).toContain("articles scientifiques");
+    expect(SITE.description.length).toBeLessThanOrEqual(160);
+  });
+
+  it("données structurées : nom du site « Sextant », adresse de l'accueil, logo et dépôt en adresses absolues", () => {
+    const [site, org] = homeJsonLd()["@graph"];
+    expect(site).toMatchObject({ "@type": "WebSite", name: "Sextant", url: `${SITE.url}/`, inLanguage: "fr", description: SITE.description });
+    expect(org).toMatchObject({ "@type": "Organization", name: "Sextant", url: `${SITE.url}/`, logo: `${SITE.url}/icon-512.png` });
+    expect(site.publisher).toEqual({ "@id": org["@id"] });
+    for (const url of org.sameAs ?? []) expect(url).toMatch(/^https:\/\//);
+  });
+
+  it("bloc JSON-LD : « < » échappé, la balise ne se ferme pas sur un texte reçu", () => {
+    const html = renderToStaticMarkup(createElement(JsonLd, { data: { name: "</script><script>alert(1)</script>" } }));
+    expect(html.startsWith('<script type="application/ld+json">')).toBe(true);
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+    expect(JSON.parse(html.replace(/^<script[^>]*>|<\/script>$/g, ""))).toEqual({ name: "</script><script>alert(1)</script>" });
+  });
 });
 
 describe("robots.txt et sitemap.xml (QUAL-17)", () => {
@@ -143,13 +167,22 @@ describe("robots.txt et sitemap.xml (QUAL-17)", () => {
     });
   });
 
-  it("robots.txt : site fermé aux robots des IA et des outils de référencement, ouvert aux moteurs de recherche", () => {
+  it("robots.txt : site fermé aux robots d'entraînement des IA et des outils de référencement, ouvert aux moteurs de recherche", () => {
     const closed = [robots().rules].flat().find((rule) => rule.disallow === "/");
     const agents = [closed?.userAgent].flat();
     for (const name of ["GPTBot", "ClaudeBot", "CCBot", "Bytespider", "meta-externalagent", "Google-Extended", "Applebot-Extended"]) {
       expect(agents).toContain(name);
     }
-    for (const name of ["Googlebot", "Bingbot", "Applebot", "*"]) expect(agents).not.toContain(name);
+    for (const name of ["Googlebot", "Bingbot", "Applebot", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "*"]) expect(agents).not.toContain(name);
+  });
+
+  it("robots.txt : moteurs de réponse des assistants admis sur l'accueil, les thèmes et les pages d'information, jamais sur les fiches articles", () => {
+    const rules = [robots().rules].flat();
+    const general = rules.find((rule) => rule.userAgent === "*")!;
+    const search = rules.find((rule) => [rule.userAgent].flat().includes("OAI-SearchBot"))!;
+    expect([search.userAgent].flat().sort()).toEqual(["Claude-SearchBot", "OAI-SearchBot", "PerplexityBot"]);
+    expect(search.allow).toBe("/");
+    expect(search.disallow).toEqual([...[general.disallow].flat(), "/article/"]);
   });
 
   it("plan du site : accueil, thèmes, pages légales, articles donnés (dédoublonnés), adresses absolues", () => {

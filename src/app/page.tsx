@@ -11,6 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getFeaturedWorks } from "@/lib/openalex";
 import { logError } from "@/lib/log";
 import { frSpaces } from "@/lib/text";
+import { JsonLd } from "@/components/json-ld";
+import { homeJsonLd } from "@/lib/structured-data";
 
 // Liens d'exemple non préchargés : /search est dynamique, le préchargement coûtait une invocation sans rien apporter (PERF-18).
 const EXAMPLES = ["télétravail et bien-être", "transition énergétique villes", "réseaux sociaux santé mentale adolescents", "fast fashion supply chain"];
@@ -25,6 +27,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export default function HomePage() {
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <JsonLd data={homeJsonLd()} />
       <section className="flex flex-col items-center gap-6 pb-10 pt-16 text-center sm:pb-14 sm:pt-24">
         <h1 className="title-display type-hero max-w-3xl">
           Trouvez votre cap dans la littérature scientifique<span className="text-brand">.</span>
