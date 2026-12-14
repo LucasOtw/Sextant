@@ -39,9 +39,14 @@ function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
-function int(v: string | undefined): number | undefined {
+function int(v: string | null | undefined): number | undefined {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) ? n : undefined;
+}
+
+/** Numéro de page lu dans `?page=` : 1 s'il manque, s'il est illisible ou inférieur à 1. Partagé avec src/proxy.ts. */
+export function pageNumber(v: string | null | undefined): number {
+  return Math.max(1, int(v) ?? 1);
 }
 
 /**
@@ -52,7 +57,7 @@ export function parseSearchParams(sp: RawSearchParams, extra: Partial<SearchPara
   const sort = first(sp.sort);
   return {
     q: first(sp.q),
-    page: Math.max(1, int(first(sp.page)) ?? 1),
+    page: pageNumber(first(sp.page)),
     perPage: 20,
     sort: sort === "cited" || sort === "recent" ? sort : "relevance",
     type: oneOf(first(sp.type), DOC_TYPES),
