@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
 import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 import { HTML_LIMITED_BOTS, NEXT_HTML_LIMITED_BOTS } from "@/lib/html-bots";
 import { articleMetaDescription, metaDescription } from "@/lib/format";
@@ -7,6 +8,7 @@ import { SITE } from "@/lib/site";
 import { THEMES, themeCanonical, themeMetaDescription, themePageMeta } from "@/lib/themes";
 import { parseSearchParams } from "@/lib/search-params";
 import robots from "@/app/robots";
+import { proxy } from "@/proxy";
 import { homeJsonLd } from "@/lib/structured-data";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -123,6 +125,28 @@ describe("pages de thème (QUAL-18)", () => {
     expect(meta({ topic: "T99999", page: "2" })).toEqual({ ...plain, canonical: "/theme/informatique" });
     // Liste des sujets indisponible (OpenAlex en panne) : canonique inchangée, nom du thème.
     expect(meta({ topic: "T10028" }, null)).toEqual({ ...plain, canonical: "/theme/informatique?topic=T10028" });
+  });
+
+  it("?page=1 (ou 0, vide, illisible) d'un thème : 301 vers l'adresse sans page, autres paramètres gardés", () => {
+    const origin = "https://sextant.test";
+    const answer = (path: string) => {
+      const res = proxy(new NextRequest(`${origin}${path}`));
+      return { status: res.status, location: res.headers.get("location")?.replace(origin, "") ?? null };
+    };
+    for (const [path, to] of [
+      ["/theme/informatique?page=1", "/theme/informatique"],
+      ["/theme/informatique?page=1&sort=recent", "/theme/informatique?sort=recent"],
+      ["/theme/informatique?topic=T10028&page=0", "/theme/informatique?topic=T10028"],
+      ["/theme/informatique?page=", "/theme/informatique"],
+      ["/theme/informatique?page=-3", "/theme/informatique"],
+      ["/theme/informatique?page=abc", "/theme/informatique"],
+    ]) {
+      expect(answer(path), path).toEqual({ status: 301, location: to });
+    }
+    // Pages suivantes, thème sans numéro de page, recherche et thème inconnu : servis tels quels.
+    for (const path of ["/theme/informatique?page=2", "/theme/informatique", "/theme/informatique?sort=recent", "/search?q=climat&page=1", "/theme/inconnu?page=1"]) {
+      expect(answer(path), path).toEqual({ status: 200, location: null });
+    }
   });
 });
 

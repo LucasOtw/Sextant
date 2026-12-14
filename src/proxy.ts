@@ -2,10 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, makeNonce, STATIC_PAGES } from "@/lib/csp";
 import { isBlockedCrawler } from "@/lib/crawlers";
 import { PRE_HYDRATION_SCRIPT_HASH } from "@/lib/pre-hydration";
+import { pageNumber } from "@/lib/search-params";
 import { SESSION_COOKIE, SESSION_HINT_COOKIE, sessionHintFix, setSessionHint } from "@/lib/session-shared";
 import { THEMES } from "@/lib/themes";
 
 const THEME_SLUGS = new Set(THEMES.map((t) => t.slug));
+
+/** Page d'un thème connu (/theme/informatique) ; toute autre adresse sous /theme/ aboutit à la 404. */
+function isThemePage(pathname: string): boolean {
+  const theme = /^\/theme\/([^/]+)\/?$/.exec(pathname);
+  return Boolean(theme && THEME_SLUGS.has(theme[1]));
+}
 
 /**
  * Pages rendues à chaque requête, les seules où Next pose le nonce sur ses scripts. Toute autre adresse passée par le
@@ -17,8 +24,7 @@ export function isRenderedOnRequest(pathname: string): boolean {
   const p = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   if (/^\/(?:search|favoris|citations|compte|retours)$/.test(p)) return true;
   if (/^\/(?:article\/[^/]+(?:\/lire)?|liste\/[^/]+)$/.test(p)) return true;
-  const theme = /^\/theme\/([^/]+)$/.exec(p);
-  return Boolean(theme && THEME_SLUGS.has(theme[1]));
+  return isThemePage(p);
 }
 
 /**
@@ -56,6 +62,14 @@ export function proxy(request: NextRequest) {
       status: 403,
       headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" },
     });
+  }
+  // ?page=1 d'un thème (ou 0, vide, illisible : pageNumber) montre la liste du thème : 301 vers l'adresse sans `page`,
+  // autres paramètres gardés, sinon Google y voit un doublon. Next rend la Location relative : l'hôte vu n'importe pas.
+  const page = request.nextUrl.searchParams.get("page");
+  if (page !== null && pageNumber(page) === 1 && isThemePage(request.nextUrl.pathname)) {
+    const url = request.nextUrl.clone();
+    url.searchParams.delete("page");
+    return NextResponse.redirect(url, 301);
   }
   // Page en cache, atteinte par la seconde entrée du `matcher` (session présente, indice absent) : l'indice seul est
   // posé, sans CSP ni nonce (la politique vient de next.config.ts), et la page reste servie depuis le cache.
