@@ -179,14 +179,14 @@ describe("accueil", () => {
 });
 
 describe("robots.txt et sitemap.xml (QUAL-17)", () => {
-  it("robots.txt : recherche, API, pages suivantes, lecteur et pages d'aide Firebase exclues ; adresse du plan du site", () => {
+  it("robots.txt : recherche, API, lecteur et pages d'aide Firebase exclues, pages suivantes des thèmes ouvertes ; adresse du plan du site", () => {
     const r = robots();
     expect(r.sitemap).toBe(`${SITE.url}/sitemap.xml`);
     const rules = [r.rules].flat();
     expect(rules).toContainEqual({
       userAgent: "*",
       allow: "/",
-      disallow: ["/api/", "/search", "/theme/*page=", "/article/*/lire", "/__/auth/"],
+      disallow: ["/api/", "/search", "/article/*/lire", "/__/auth/"],
       crawlDelay: 5,
     });
   });
